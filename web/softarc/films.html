@@ -92,8 +92,9 @@
                     if (!resp.ok) throw new Error(`Fetch failed: ${resp.status}`);
                     return resp.json();
                 },
-                // One flat list of films. Turning right opens a film's page
-                // (ArcList V2 handles items that carry a `page`); GO plays it.
+                // One flat list of films. LEFT opens a film's page (ArcList
+                // V2 drills into items that carry a `page`), RIGHT goes back,
+                // and GO plays the film.
                 levels: [{
                     isContainer: () => false,
                 }],
