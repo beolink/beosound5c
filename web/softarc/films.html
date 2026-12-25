@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Films - Beosound 5c</title>
+
+    <!-- Favicons -->
+    <link rel="icon" type="image/x-icon" href="../assets/favicons/favicon.ico">
+    <link rel="icon" type="image/png" sizes="16x16" href="../assets/favicons/favicon-16x16.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicons/favicon-32x32.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="../assets/favicons/apple-touch-icon.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="../assets/favicons/android-chrome-192x192.png">
+    <link rel="icon" type="image/png" sizes="512x512" href="../assets/favicons/android-chrome-512x512.png">
+    <link rel="manifest" href="../assets/favicons/site.webmanifest">
+    <meta name="theme-color" content="#000000">
+
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="../assets/phosphor/phosphor.css">
+    <style>
+        /* The arc crops every image to a square, which is right for album
+           covers and cuts the title off a film poster. Show the whole poster. */
+        .item-image { object-fit: contain; background-color: transparent; }
+        #films-note {
+            position: absolute; left: 50%; bottom: 2.2rem; transform: translateX(-50%);
+            padding: 0.6rem 1.2rem; border-radius: 0.6rem;
+            background: rgba(20, 24, 32, 0.92); color: rgba(255, 255, 255, 0.9);
+            font-size: 0.85rem; opacity: 0; transition: opacity 250ms ease;
+            pointer-events: none; z-index: 20;
+        }
+        #films-note.show { opacity: 1; }
+        #films-credit {
+            position: absolute; right: 1rem; bottom: 0.5rem;
+            font-size: 0.55rem; color: rgba(255, 255, 255, 0.35); z-index: 5;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <div class="counter">
+            <div id="counter-path"></div>
+            <span id="current-item">1</span> / <span id="total-items">0</span>
+        </div>
+        <div class="hierarchy-depth-1" id="hierarchy-background"></div>
+        <div class="arc-container" id="arc-container"></div>
+        <div id="films-note"></div>
+        <div id="films-credit">Film data from TMDB</div>
+    </div>
+
+    <script src="../js/config.js"></script>
+    <script src="../js/demo-backend.js"></script>
+    <script src="../js/arc-utils.js"></script>
+    <script src="../js/emulator-bridge.js"></script>
+    <script src="script-v2.js"></script>
+    <script>
+        const FILMS_URL = getServiceUrl('filmsServiceUrl', 8786);
+
+        let noteTimer = null;
+        function note(text) {
+            const el = document.getElementById('films-note');
+            el.textContent = text;
+            el.classList.add('show');
+            clearTimeout(noteTimer);
+            noteTimer = setTimeout(() => el.classList.remove('show'), 3500);
+        }
+
+        async function playFilm(film) {
+            try {
+                const resp = await fetch(`${FILMS_URL}/command`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ command: 'play_film', id: film.id }),
+                });
+                const result = await resp.json();
+                if (result.played) return;
+                note(result.reason === 'no_tv'
+                    ? 'Starting a film on the TV is not set up yet'
+                    : 'Could not start the film');
+            } catch (e) {
+                note('The films service is not answering');
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const arcList = new ArcList({
+                rootLoader: async () => {
+                    const resp = await fetch(`${FILMS_URL}/films`);
+                    if (!resp.ok) throw new Error(`Fetch failed: ${resp.status}`);
+                    return resp.json();
+                },
+                // One flat list of films. Turning right opens a film's page
+                // (ArcList V2 handles items that carry a `page`); GO plays it.
+                levels: [{
+                    isContainer: () => false,
+                }],
+                storagePrefix: 'films_arclist',
+                context: 'films',
+                webhookUrl: typeof AppConfig !== 'undefined' ? AppConfig.webhookUrl : null,
+                onGo: (item, depth) => {
+                    if (item && item.id) playFilm(item);
+                },
+            });
+            window.arcListInstance = arcList;
+        });
+    </script>
+</body>
+</html>
