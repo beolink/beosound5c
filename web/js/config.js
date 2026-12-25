@@ -58,6 +58,9 @@ const AppConfig = {
     // News source (Guardian)
     newsServiceUrl: 'http://localhost:8776',
 
+    // Films source (new releases on a streaming service, via TMDB)
+    filmsServiceUrl: 'http://localhost:8786',
+
     // Radio source (Radio Browser)
     radioServiceUrl: 'http://localhost:8779',
 
