@@ -21,6 +21,10 @@
         /* The arc crops every image to a square, which is right for album
            covers and cuts the title off a film poster. Show the whole poster. */
         .item-image { object-fit: contain; background-color: transparent; }
+        /* The "stack of cards" drawn behind an item that can be opened is a
+           square too, and sticks out on both sides of a portrait poster. */
+        .item-image-wrap.stack::before,
+        .item-image-wrap.stack::after { display: none; }
         #films-note {
             position: absolute; left: 50%; bottom: 2.2rem; transform: translateX(-50%);
             padding: 0.6rem 1.2rem; border-radius: 0.6rem;
