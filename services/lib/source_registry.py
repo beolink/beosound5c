@@ -25,6 +25,7 @@ DEFAULT_SOURCE_HANDLES = {
     "usb": {"play", "pause", "next", "prev", "stop", "go", "left", "right",
             "up", "down"},
     "news": {"go", "left", "right", "up", "down"},
+    "films": {"go", "left", "right", "up", "down"},
     "radio": {"play", "pause", "next", "prev", "stop", "go", "left", "right",
               "up", "down"} | _DIGITS,
     # No digits: an AirPlay session has no station or track numbering to
@@ -46,6 +47,7 @@ DEFAULT_SOURCE_PORTS = {
     "radio": 8779,
     "airplay": 8782,
     "audio_input": 8783,  # one service for all audio inputs
+    "films": 8786,
     "join": 8766,
 }
 

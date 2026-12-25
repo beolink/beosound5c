@@ -359,6 +359,45 @@
       },
       "additionalProperties": false
     },
+    "films": {
+      "type": "object",
+      "description": "Films source settings. The source lists the films most recently released on one streaming service, from TMDB. It needs FILMS in the menu and a TMDB_API_KEY in secrets.env (free for personal use, from themoviedb.org); without the key the service exits at start.",
+      "properties": {
+        "provider": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "default": "netflix",
+          "description": "Which service's films to list: netflix, prime, disney, hbo, apple, skyshowtime, viaplay, svt, tv4, or a TMDB provider id."
+        },
+        "region": {
+          "type": "string",
+          "default": "SE",
+          "pattern": "^[A-Za-z]{2}$",
+          "description": "Two-letter country code. Catalogues differ per country, so this should be where the films will be watched."
+        },
+        "language": {
+          "type": "string",
+          "default": "en-US",
+          "description": "Language for titles and descriptions, as a TMDB language tag (en-US, sv-SE, pt-PT)."
+        },
+        "count": {
+          "type": "integer",
+          "default": 60,
+          "minimum": 1,
+          "maximum": 200,
+          "description": "How many films to list, newest first."
+        },
+        "min_votes": {
+          "type": "integer",
+          "default": 0,
+          "minimum": 0,
+          "description": "Hide films with fewer TMDB votes than this. 0 shows everything; a film released this week has few votes however good it is."
+        }
+      },
+      "additionalProperties": false
+    },
 
     "masterlink": {
       "type": "object",
