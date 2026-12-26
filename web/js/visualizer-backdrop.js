@@ -3,7 +3,7 @@
  *
  * Draws what the device is playing into a full-screen layer behind the
  * now-playing text: VU meters, a spectrum over a lake in two colourways, a
- * wall of thin spectrum columns in teal and violet, or a MilkDrop-style
+ * wall of thin spectrum columns mirrored in water, or a MilkDrop-style
  * plasma. Measurements come from beo-visualizer over a
  * WebSocket; everything time-based is smoothed here, at display refresh,
  * rather than in the service, which would tie the look to its analysis
@@ -482,48 +482,71 @@
 
     // ══ MODE 3: Spectrum ═══════════════════════════════════════════════
     // The analyser of a nineties desktop player, grown to fill the screen:
-    // hundreds of thin columns rising from the bottom edge, bass in the
-    // middle and treble out to both sides, teal at the foot and violet at
-    // the tip, each with a dot that is thrown up and drifts back down.
+    // hundreds of thin columns standing on a waterline, bass in the middle
+    // and treble out to both sides, each with a dot that is thrown up and
+    // drifts back down, and all of it mirrored in the water below.
     //
-    // The service measures 24 bands, and this draws some five hundred
+    // The service measures 24 bands, and this draws some three hundred
     // columns. The envelope between bands is interpolated; the jagged edge
     // on top of it is not measured. Neighbouring bins of a real transform
     // of music scatter around the envelope like noise, and that scatter is
     // what gives this kind of display its grain, so each column is given a
     // random share of its band's level, redrawn with every measurement. A
     // smooth interpolation alone looks like a hill, not like an analyser.
-    const SPEC_COLUMN_PX = 2;       // column width; no gaps, as the original
+    const SPEC_COLUMN_PX = 3;
+    const SPEC_WATERLINE = 0.70;    // of the screen height, from the top
     const SPEC_ATTACK_S = 0.030;
-    const SPEC_FALL = 1.5;          // column fall, screen heights per second
+    const SPEC_FALL = 1.5;          // column fall, full heights per second
     const SPEC_DOT_HOLD_S = 0.50;
-    const SPEC_DOT_FALL = 0.11;     // slow and steady: the dots drift, the
+    const SPEC_DOT_FALL = 0.09;     // slow and steady: the dots drift, the
                                     // lake's markers drop
     const SPEC_GRAIN = [0.45, 1.12];
     const SPEC_COLOURS = {
-        sky: ['#06061c', '#16123f', '#2c2168', '#3d2f86'],
-        // Alternate columns take alternate ramps, which is what gives the
-        // original its woven look instead of a flat fill.
-        even: ['#35d9c4', '#3fb6dc', '#8f86f2', '#e9b8ff'],
-        odd:  ['#27a9b4', '#4f8fe0', '#a070ee', '#f3ccff'],
-        dot: 'rgba(238, 228, 255, 0.92)',
+        sky: ['#2c3058', '#3f3d67', '#4a2b58'],
+        water: '#241d3c',
+        // Tip to foot. The ramp is stretched over each column's own
+        // height, so a short column still runs from pink through mint to
+        // blue, and the bands of colour follow the outline of the music
+        // instead of lying flat across the screen.
+        column: [[0.00, '#e678b4'], [0.035, '#d58ab2'], [0.09, '#93cdaa'],
+                 [0.16, '#5ff6b2'], [0.30, '#50e4cc'], [0.46, '#53bdf2'],
+                 [0.72, '#5889ca'], [1.00, '#5f70b3']],
+        dot: 'rgba(240, 244, 255, 0.95)',
+        waterline: 'rgba(176, 170, 200, 0.45)',
+        depth: ['rgba(30, 22, 52, 0.30)', 'rgba(22, 17, 42, 0.80)'],
     };
-    let spec = null;
+    const SPEC_OVERSCAN = 6;        // more than the furthest sideways push
+    let spec = null, specPhase = 0;
 
     function buildSpectrum() {
         const half = Math.max(8, Math.floor(W / 2 / SPEC_COLUMN_PX));
         const n = half * 2;
-        const top = H * 0.80;       // tallest a column can stand
-        const ramp = (stops) => {
-            const g = ctx.createLinearGradient(0, H, 0, H - top);
-            [0.00, 0.30, 0.58, 0.90].forEach((o, i) => g.addColorStop(o, stops[i]));
-            return g;
-        };
-        const sky = ctx.createLinearGradient(0, 0, 0, H);
-        [0.00, 0.45, 0.85, 1.00].forEach((o, i) => sky.addColorStop(o, SPEC_COLOURS.sky[i]));
+        const waterline = Math.round(H * SPEC_WATERLINE);
+        // The water shows the picture above it at half height, so the
+        // tallest column is twice as tall as the water is deep.
+        const depth = H - waterline;
+        const top = depth * 2;
+
+        // One column's colours, painted once and stretched per column:
+        // three hundred gradients a frame would be built only to be
+        // thrown away.
+        const strip = document.createElement('canvas');
+        strip.width = 1; strip.height = 256;
+        const sctx = strip.getContext('2d');
+        const ramp = sctx.createLinearGradient(0, 0, 0, 256);
+        SPEC_COLOURS.column.forEach(([o, colour]) => ramp.addColorStop(o, colour));
+        sctx.fillStyle = ramp;
+        sctx.fillRect(0, 0, 1, 256);
+
+        const sky = ctx.createLinearGradient(0, 0, 0, waterline);
+        [0.00, 0.55, 1.00].forEach((o, i) => sky.addColorStop(o, SPEC_COLOURS.sky[i]));
+        const deep = ctx.createLinearGradient(0, waterline, 0, H);
+        deep.addColorStop(0, SPEC_COLOURS.depth[0]);
+        deep.addColorStop(1, SPEC_COLOURS.depth[1]);
+        const above = document.createElement('canvas');
         spec = {
-            half, n, top, sky,
-            even: ramp(SPEC_COLOURS.even), odd: ramp(SPEC_COLOURS.odd),
+            half, n, top, waterline, depth, strip, sky, deep,
+            above, aboveCtx: above.getContext('2d'),
             level: new Float32Array(n),     // what is drawn
             grain: new Float32Array(n).fill(1),
             dot: new Float32Array(n),
@@ -589,29 +612,70 @@
             }
         }
 
+        const base = s.waterline;
         ctx.fillStyle = s.sky;
-        ctx.fillRect(0, 0, W, H);
+        ctx.fillRect(0, 0, W, base);
 
         // Centred, so a width that is not a whole number of columns leaves
         // the same sliver on both sides.
         const x0 = (W - s.n * SPEC_COLUMN_PX) / 2;
-        for (let parity = 0; parity < 2; parity++) {
-            ctx.beginPath();
-            for (let i = parity; i < s.n; i += 2) {
-                const h = s.level[i] * s.top;
-                if (h >= 0.5) ctx.rect(x0 + i * SPEC_COLUMN_PX, H - h, SPEC_COLUMN_PX, h);
+        for (let i = 0; i < s.n; i++) {
+            const h = s.level[i] * s.top;
+            if (h >= 1) {
+                ctx.drawImage(s.strip, 0, 0, 1, 256,
+                              x0 + i * SPEC_COLUMN_PX, base - h, SPEC_COLUMN_PX, h);
             }
-            ctx.fillStyle = parity ? s.odd : s.even;
-            ctx.fill();
         }
 
         ctx.beginPath();
         for (let i = 0; i < s.n; i++) {
             const y = s.dot[i] * s.top;
-            if (y > 3) ctx.rect(x0 + i * SPEC_COLUMN_PX, H - y - 5, SPEC_COLUMN_PX, 2);
+            if (y > 3) ctx.rect(x0 + i * SPEC_COLUMN_PX, base - y - 6, SPEC_COLUMN_PX, 3);
         }
         ctx.fillStyle = SPEC_COLOURS.dot;
         ctx.fill();
+
+        drawSpectrumWater(dt);
+
+        ctx.fillStyle = SPEC_COLOURS.waterline;
+        ctx.fillRect(0, base - 1, W, 2);
+    }
+
+    // The water: what was just drawn above the waterline, upside down at
+    // half height, each row pushed a little sideways by a slow swell so it
+    // reads as a surface rather than a mirror, and sinking into the dark.
+    //
+    // Copied from what is already on the canvas rather than drawn a second
+    // time: the dots and the sky come along for nothing, and the sideways
+    // push needs rows, which columns cannot give. The picture is lifted
+    // into a canvas of its own first, once. Reading rows straight off the
+    // canvas being drawn to makes the browser snapshot the whole surface
+    // for every one of them.
+    function drawSpectrumWater(dt) {
+        const s = spec, base = s.waterline;
+        specPhase += dt;
+        ctx.fillStyle = SPEC_COLOURS.water;
+        ctx.fillRect(0, base, W, s.depth);
+        const pxW = canvas.width, pxH = Math.round(s.top * DPR);
+        if (s.above.width !== pxW || s.above.height !== pxH) {
+            s.above.width = pxW; s.above.height = pxH;
+        }
+        // Everything from the tallest a column can stand down to the
+        // waterline, in canvas pixels.
+        s.aboveCtx.drawImage(canvas, 0, Math.round((base - s.top) * DPR), pxW, pxH,
+                             0, 0, pxW, pxH);
+        for (let r = 0; r < s.depth; r++) {
+            const far = r / s.depth;
+            const push = Math.sin(r * 0.47 - specPhase * 1.6) * (0.4 + far * 2.2)
+                       + Math.sin(r * 0.13 + specPhase * 0.7) * far * 2.4;
+            // Two rows above for every row below. Drawn a little wider
+            // than the screen, so the push never uncovers an edge.
+            ctx.drawImage(s.above,
+                          0, Math.max(0, pxH - (r + 1) * 2 * DPR), pxW, 2 * DPR,
+                          push - SPEC_OVERSCAN, base + r, W + 2 * SPEC_OVERSCAN, 1);
+        }
+        ctx.fillStyle = s.deep;
+        ctx.fillRect(0, base, W, s.depth);
     }
 
     // ══ MODE 4: Milkdrop-inspired ══════════════════════════════════════

@@ -83,11 +83,15 @@ pulls both in. Without it the five modes simply are not in the list.
 
 ### Spectrum
 
-Some five hundred thin columns across the whole screen, bass in the middle
+Some three hundred thin columns standing on a waterline, bass in the middle
 and treble out to both sides, with a dot above each that is thrown up and
-drifts back down: the analyser of a nineties desktop player at full size.
+drifts back down, and all of it mirrored in the water below: the analyser of
+a nineties desktop player at full size.
 
-The service measures 24 bands, not five hundred. The outline follows those
+Each column runs from blue at the foot through mint to a pink tip over its
+own height, so the bands of colour follow the outline of the music.
+
+The service measures 24 bands, not three hundred. The outline follows those
 bands; the jagged edge on top is a random share of each band's level, redrawn
 with every measurement. That is how neighbouring bins of a real transform
 behave, and without it the picture is a smooth hill, but it is texture and
