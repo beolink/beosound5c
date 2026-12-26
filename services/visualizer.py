@@ -60,7 +60,7 @@ DEFAULT_BANDS = 24
 BAND_LOW_HZ = 40.0
 BAND_HIGH_HZ = 16000.0
 
-MODES = ("vu", "lake", "lake_blue", "milkdrop")
+MODES = ("vu", "lake", "lake_blue", "spectrum", "milkdrop")
 
 # Where the now-playing line gets its numbers.
 #

@@ -6,7 +6,7 @@
  * can turn to, on the same wheel that picks albums and stations — which does
  * nothing on PLAYING otherwise — and on the remote's FORMAT key.
  *
- *   Auto · Artwork · Canvas · Video · Tracks · VU · Lake · Lake blue · MilkDrop
+ *   Auto · Artwork · Canvas · Video · Tracks · VU · Lake · Lake blue · Spectrum · MilkDrop
  *
  * Auto is first and is the default, so a device nobody touches behaves
  * exactly as it did before.
@@ -39,10 +39,11 @@
         { id: 'vu',         label: 'VU METERS',       needs: hasVisualizer },
         { id: 'lake',       label: 'SPECTRAL LAKE',   needs: hasVisualizer },
         { id: 'lake_blue',  label: 'SPECTRAL LAKE — BLUE', needs: hasVisualizer },
+        { id: 'spectrum',   label: 'SPECTRUM',        needs: hasVisualizer },
         { id: 'milkdrop',   label: 'MILKDROP',        needs: hasVisualizer },
     ];
 
-    const VISUALIZER_IDS = ['vu', 'lake', 'lake_blue', 'milkdrop'];
+    const VISUALIZER_IDS = ['vu', 'lake', 'lake_blue', 'spectrum', 'milkdrop'];
     const TOAST_MS = 1800;
 
     let chosen = 'auto';
