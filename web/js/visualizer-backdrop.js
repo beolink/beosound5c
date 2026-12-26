@@ -503,6 +503,8 @@
     // how tall a column can stand, so that moving the waterline does not
     // change the pace of the dots, which it did once.
     const SPEC_DOT_FALL = 0.088;
+    const SPEC_DOT_PX = 2;          // narrower than a column: at the full
+                                    // width the dots read as dashes
     const SPEC_GRAIN = [0.45, 1.12];
     const SPEC_COLOURS = {
         sky: ['#2c3058', '#3f3d67', '#4a2b58'],
@@ -634,7 +636,7 @@
         ctx.beginPath();
         for (let i = 0; i < s.n; i++) {
             const y = s.dot[i] * s.top;
-            if (y > 3) ctx.rect(x0 + i * SPEC_COLUMN_PX, base - y - 6, SPEC_COLUMN_PX, 3);
+            if (y > 3) ctx.rect(x0 + i * SPEC_COLUMN_PX, base - y - 5, SPEC_DOT_PX, SPEC_DOT_PX);
         }
         ctx.fillStyle = SPEC_COLOURS.dot;
         ctx.fill();
