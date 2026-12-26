@@ -40,10 +40,11 @@
         { id: 'lake',       label: 'SPECTRAL LAKE',   needs: hasVisualizer },
         { id: 'lake_blue',  label: 'SPECTRAL LAKE — BLUE', needs: hasVisualizer },
         { id: 'spectrum',   label: 'SPECTRUM',        needs: hasVisualizer },
+        { id: 'spectrum_v1', label: 'SPECTRUM — FIRST VERSION', needs: hasVisualizer },
         { id: 'milkdrop',   label: 'MILKDROP',        needs: hasVisualizer },
     ];
 
-    const VISUALIZER_IDS = ['vu', 'lake', 'lake_blue', 'spectrum', 'milkdrop'];
+    const VISUALIZER_IDS = ['vu', 'lake', 'lake_blue', 'spectrum', 'spectrum_v1', 'milkdrop'];
     const TOAST_MS = 1800;
 
     let chosen = 'auto';

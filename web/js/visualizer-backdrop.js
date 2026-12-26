@@ -30,12 +30,13 @@
     let running = false, rafId = null;
     let W = 0, H = 0, DPR = 1;
 
-    const MODES = ['vu', 'lake', 'lake_blue', 'spectrum', 'milkdrop'];
+    const MODES = ['vu', 'lake', 'lake_blue', 'spectrum', 'spectrum_v1', 'milkdrop'];
     const LABELS = {
         vu: 'VU Meters',
         lake: 'Spectral Lake',
         lake_blue: 'Spectral Lake — Blue',
         spectrum: 'Spectrum',
+        spectrum_v1: 'Spectrum — first version',
         milkdrop: 'Milkdrop',
     };
 
@@ -205,7 +206,7 @@
         ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
         lakeSky = null; lakeWater = null;   // size-dependent
         feedback = null;
-        spec = null;
+        spec = null; spec1 = null;
     }
     window.addEventListener('resize', resize);
 
@@ -682,6 +683,107 @@
         ctx.fillRect(0, base, W, s.depth);
     }
 
+    // ══ TEMPORARY: the first Spectrum, kept beside the current one so the
+    // two can be compared on the device. Not for merging.
+    const SPEC1_COLUMN_PX = 2;       // column width; no gaps, as the original
+    const SPEC1_ATTACK_S = 0.030;
+    const SPEC1_FALL = 1.5;          // column fall, screen heights per second
+    const SPEC1_DOT_HOLD_S = 0.50;
+    const SPEC1_DOT_FALL = 0.11;     // slow and steady: the dots drift, the
+                                    // lake's markers drop
+    const SPEC1_GRAIN = [0.45, 1.12];
+    const SPEC1_COLOURS = {
+        sky: ['#06061c', '#16123f', '#2c2168', '#3d2f86'],
+        // Alternate columns take alternate ramps, which is what gives the
+        // original its woven look instead of a flat fill.
+        even: ['#35d9c4', '#3fb6dc', '#8f86f2', '#e9b8ff'],
+        odd:  ['#27a9b4', '#4f8fe0', '#a070ee', '#f3ccff'],
+        dot: 'rgba(238, 228, 255, 0.92)',
+    };
+    let spec1 = null;
+
+    function buildSpectrum1() {
+        const half = Math.max(8, Math.floor(W / 2 / SPEC1_COLUMN_PX));
+        const n = half * 2;
+        const top = H * 0.80;       // tallest a column can stand
+        const ramp = (stops) => {
+            const g = ctx.createLinearGradient(0, H, 0, H - top);
+            [0.00, 0.30, 0.58, 0.90].forEach((o, i) => g.addColorStop(o, stops[i]));
+            return g;
+        };
+        const sky = ctx.createLinearGradient(0, 0, 0, H);
+        [0.00, 0.45, 0.85, 1.00].forEach((o, i) => sky.addColorStop(o, SPEC1_COLOURS.sky[i]));
+        spec1 = {
+            half, n, top, sky,
+            even: ramp(SPEC1_COLOURS.even), odd: ramp(SPEC1_COLOURS.odd),
+            level: new Float32Array(n),     // what is drawn
+            grain: new Float32Array(n).fill(1),
+            dot: new Float32Array(n),
+            dotAge: new Float32Array(n),
+            seq: -1,
+        };
+    }
+
+    function drawSpectrum1(dt) {
+        if (!spec1) buildSpectrum1();
+        const s = spec1, bandSpan = audio.bands.length - 1;
+
+        if (s.seq !== audio.seq) {
+            s.seq = audio.seq;
+            const [lo, hi] = SPEC1_GRAIN;
+            for (let i = 0; i < s.n; i++) s.grain[i] = lo + Math.random() * (hi - lo);
+        }
+
+        const gain = [sideGain(0), sideGain(1)];
+        const attack = Math.min(1, dt / SPEC1_ATTACK_S);
+        for (let i = 0; i < s.n; i++) {
+            // Column 0 is the left edge; the two middle columns are the
+            // lowest band.
+            const right = i >= s.half;
+            const fromCentre = right ? i - s.half : s.half - 1 - i;
+            const target = audio.silent ? 0
+                : Math.min(1, bandAt(fromCentre / (s.half - 1) * bandSpan)
+                              * s.grain[i] * gain[right ? 1 : 0]);
+            const now = s.level[i];
+            s.level[i] = target > now
+                ? now + (target - now) * attack
+                : Math.max(target, now - SPEC1_FALL * dt);
+
+            if (s.level[i] >= s.dot[i]) {
+                s.dot[i] = s.level[i]; s.dotAge[i] = 0;
+            } else {
+                s.dotAge[i] += dt;
+                if (s.dotAge[i] > SPEC1_DOT_HOLD_S) {
+                    s.dot[i] = Math.max(s.level[i], s.dot[i] - SPEC1_DOT_FALL * dt);
+                }
+            }
+        }
+
+        ctx.fillStyle = s.sky;
+        ctx.fillRect(0, 0, W, H);
+
+        // Centred, so a width that is not a whole number of columns leaves
+        // the same sliver on both sides.
+        const x0 = (W - s.n * SPEC1_COLUMN_PX) / 2;
+        for (let parity = 0; parity < 2; parity++) {
+            ctx.beginPath();
+            for (let i = parity; i < s.n; i += 2) {
+                const h = s.level[i] * s.top;
+                if (h >= 0.5) ctx.rect(x0 + i * SPEC1_COLUMN_PX, H - h, SPEC1_COLUMN_PX, h);
+            }
+            ctx.fillStyle = parity ? s.odd : s.even;
+            ctx.fill();
+        }
+
+        ctx.beginPath();
+        for (let i = 0; i < s.n; i++) {
+            const y = s.dot[i] * s.top;
+            if (y > 3) ctx.rect(x0 + i * SPEC1_COLUMN_PX, H - y - 5, SPEC1_COLUMN_PX, 2);
+        }
+        ctx.fillStyle = SPEC1_COLOURS.dot;
+        ctx.fill();
+    }
+
     // ══ MODE 4: Milkdrop-inspired ══════════════════════════════════════
     // Feedback warp: each frame the previous one is drawn back slightly
     // zoomed and rotated, then new geometry is added on top. That
@@ -799,6 +901,7 @@
         if (mode === 'vu') drawVU(dt);
         else if (mode === 'lake' || mode === 'lake_blue') drawLake(dt, mode);
         else if (mode === 'spectrum') drawSpectrum(dt);
+        else if (mode === 'spectrum_v1') drawSpectrum1(dt);
         else drawMilkdrop(dt);
         rafId = requestAnimationFrame(frame);
     }
@@ -822,7 +925,7 @@
         window.TextMirror?.render(textLayer);
         if (which) mode = which;
         // Stale caches: these are sized to the previous canvas.
-        lakeSky = null; lakeWater = null; feedback = null; spec = null;
+        lakeSky = null; lakeWater = null; feedback = null; spec = null; spec1 = null;
         connect();
         if (!running) {
             running = true;
