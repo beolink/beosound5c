@@ -13,12 +13,15 @@ Config (config.json), all optional:
         "region":   "SE",        # the country whose catalogue to show
         "language": "en-US",     # titles and descriptions
         "count":    60,          # how many films to list
-        "min_votes": 0           # hide films with fewer TMDB votes than this
+        "min_votes": 0,          # hide films with fewer TMDB votes than this
+        "apple_tv": "AA:BB:..."  # the Apple TV that GO starts films on
     }
 
 Secret (secrets.env):
     TMDB_API_KEY — free from themoviedb.org, one per owner. TMDB's terms
     allow personal use only, so no key is shipped with the project.
+    APPLE_TV_CREDENTIALS — from pairing with the Apple TV, see docs/films.md.
+    Without it, and films.apple_tv, the films can be browsed but not started.
 
 Port: 8786
 
@@ -36,6 +39,7 @@ from aiohttp import web
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from lib import appletv
 from lib.config import cfg
 from lib.source_base import SourceBase
 
@@ -68,6 +72,11 @@ PROVIDERS = {
     "viaplay": 76,
     "svt": 493, "svt play": 493,
     "tv4": 1944, "tv4 play": 1944,
+}
+
+# The services whose Apple TV app this knows how to drive, by TMDB id.
+PROVIDER_APPS = {
+    8: "netflix",
 }
 
 
@@ -203,6 +212,7 @@ class FilmsService(SourceBase):
         self._language = "en-US"
         self._count = 60
         self._min_votes = 0
+        self._tv: appletv.AppleTV | None = None
 
     def _read_config(self):
         conf = cfg("films") or {}
@@ -231,8 +241,32 @@ class FilmsService(SourceBase):
 
         log.info("Listing the %d newest films on provider %d in %s (%s)",
                  self._count, self._provider, self._region, self._language)
+        self._tv = self._connect_tv()
         await self.register("available")
         self._spawn(self._refresh_loop(), name="films_refresh")
+
+    def _connect_tv(self) -> "appletv.AppleTV | None":
+        """The Apple TV to start films on, if one is set up. Says in the log
+        which piece is missing, since the UI can only say "not set up"."""
+        identifier = str((cfg("films") or {}).get("apple_tv") or "").strip()
+        credentials = os.environ.get("APPLE_TV_CREDENTIALS", "").strip()
+        if not identifier and not credentials:
+            log.info("No Apple TV configured — films can be browsed, not started")
+            return None
+        if not identifier or not credentials:
+            log.warning("Starting films needs both films.apple_tv in config.json "
+                        "and APPLE_TV_CREDENTIALS in secrets.env — %s is missing",
+                        "films.apple_tv" if not identifier else "APPLE_TV_CREDENTIALS")
+            return None
+        problem = appletv.unavailable_reason()
+        if problem:
+            log.warning("Cannot start films on the Apple TV: %s", problem)
+            return None
+        if self._provider not in PROVIDER_APPS:
+            log.warning("Starting films is only built for Netflix so far — "
+                        "provider %d can be browsed, not started", self._provider)
+        log.info("GO starts films on Apple TV %s", identifier)
+        return appletv.AppleTV(identifier, credentials)
 
     async def on_stop(self):
         await self.register("gone")
@@ -305,23 +339,43 @@ class FilmsService(SourceBase):
             "language": self._language,
             "last_error": self._last_error,
             "api_key_set": bool(self._api_key),
+            "tv_configured": self._tv is not None,
+            "tv_busy": bool(self._tv and self._tv.busy),
         }
 
     async def handle_resync(self):
         await self.register("available")
         return {"status": "ok", "resynced": True}
 
+    async def _play_film(self, film_id) -> dict:
+        """Start a film on the TV. Answers when it is playing or has failed,
+        which takes some twenty seconds: the view waits for it."""
+        film = next((f for f in self._films if f["id"] == film_id), None)
+        if film is None:
+            return {"played": False, "reason": "unknown_film"}
+        if self._tv is None:
+            log.info("Play requested for %s — no TV is set up",
+                     film["page"]["title"])
+            return {"played": False, "reason": "no_tv"}
+        service = PROVIDER_APPS.get(self._provider)
+        if service is None:
+            return {"played": False, "reason": "service_unsupported"}
+        log.info("Starting %s on the Apple TV", film["page"]["title"])
+        try:
+            await self._tv.start_film(service, film["title"])
+        except appletv.StartFailed as e:
+            log.warning("Did not start %s: %s (%s)",
+                        film["page"]["title"], e, e.reason)
+            return {"played": False, "reason": e.reason, "title": film["title"]}
+        log.info("Started %s", film["page"]["title"])
+        return {"played": True, "title": film["title"]}
+
     async def handle_command(self, cmd, data):
         if cmd == "refresh":
             await self._fetch_films()
             return {"refreshed": True, "film_count": len(self._films)}
         if cmd == "play_film":
-            # Starting a film on a TV is not built yet. Say so, rather than
-            # accept the command and do nothing.
-            film = next((f for f in self._films if f["id"] == data.get("id")), None)
-            log.info("Play requested for %s — no TV is connected yet",
-                     film["page"]["title"] if film else data.get("id"))
-            return {"played": False, "reason": "no_tv"}
+            return await self._play_film(data.get("id"))
         return {}
 
 

@@ -60,15 +60,31 @@
         const FILMS_URL = getServiceUrl('filmsServiceUrl', 8786);
 
         let noteTimer = null;
-        function note(text) {
+        function note(text, ms = 3500) {
             const el = document.getElementById('films-note');
             el.textContent = text;
             el.classList.add('show');
             clearTimeout(noteTimer);
-            noteTimer = setTimeout(() => el.classList.remove('show'), 3500);
+            if (ms) noteTimer = setTimeout(() => el.classList.remove('show'), ms);
         }
 
+        // Why a film did not start, in words for the person at the wheel.
+        const FAILURES = {
+            no_tv: 'Starting a film on the TV is not set up yet',
+            service_unsupported: 'Starting films is not built for this service yet',
+            busy: 'Already starting a film',
+            tv_not_found: 'The Apple TV is not answering',
+            tv_refused: 'The Apple TV did not let the BeoSound in',
+            no_results: 'The TV found no film by that name',
+        };
+
+        // Starting a film takes some twenty seconds of key presses on the
+        // TV. The note stays up for all of it, and GO is ignored meanwhile.
+        let starting = false;
         async function playFilm(film) {
+            if (starting) return;
+            starting = true;
+            note(`Starting ${film.title || film.name} on the TV…`, 0);
             try {
                 const resp = await fetch(`${FILMS_URL}/command`, {
                     method: 'POST',
@@ -76,12 +92,13 @@
                     body: JSON.stringify({ command: 'play_film', id: film.id }),
                 });
                 const result = await resp.json();
-                if (result.played) return;
-                note(result.reason === 'no_tv'
-                    ? 'Starting a film on the TV is not set up yet'
-                    : 'Could not start the film');
+                note(result.played
+                    ? `${result.title || film.name} is starting on the TV`
+                    : FAILURES[result.reason] || 'Could not start the film', 5000);
             } catch (e) {
                 note('The films service is not answering');
+            } finally {
+                starting = false;
             }
         }
 
