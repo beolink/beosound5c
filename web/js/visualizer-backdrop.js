@@ -498,8 +498,11 @@
     const SPEC_ATTACK_S = 0.030;
     const SPEC_FALL = 1.5;          // column fall, full heights per second
     const SPEC_DOT_HOLD_S = 0.50;
-    const SPEC_DOT_FALL = 0.09;     // slow and steady: the dots drift, the
-                                    // lake's markers drop
+    // How fast a dot drifts down, in screen heights per second: slow and
+    // steady, where the lake's markers drop. Tied to the screen and not to
+    // how tall a column can stand, so that moving the waterline does not
+    // change the pace of the dots, which it did once.
+    const SPEC_DOT_FALL = 0.088;
     const SPEC_GRAIN = [0.45, 1.12];
     const SPEC_COLOURS = {
         sky: ['#2c3058', '#3f3d67', '#4a2b58'],
@@ -547,6 +550,7 @@
         spec = {
             half, n, top, waterline, depth, strip, sky, deep,
             above, aboveCtx: above.getContext('2d'),
+            dotFall: SPEC_DOT_FALL * H / top,   // in column heights
             level: new Float32Array(n),     // what is drawn
             grain: new Float32Array(n).fill(1),
             dot: new Float32Array(n),
@@ -607,7 +611,7 @@
             } else {
                 s.dotAge[i] += dt;
                 if (s.dotAge[i] > SPEC_DOT_HOLD_S) {
-                    s.dot[i] = Math.max(s.level[i], s.dot[i] - SPEC_DOT_FALL * dt);
+                    s.dot[i] = Math.max(s.level[i], s.dot[i] - s.dotFall * dt);
                 }
             }
         }
