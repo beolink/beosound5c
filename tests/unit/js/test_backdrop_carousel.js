@@ -107,10 +107,10 @@ describe('what the carousel offers', () => {
     });
 
     it('offers no meters without the visualizer', () => {
-        assert.deepEqual(ids().filter(i => ['vu', 'lake', 'lake_blue', 'milkdrop'].includes(i)), []);
+        assert.deepEqual(ids().filter(i => ['vu', 'lake', 'lake_blue', 'spectrum', 'milkdrop'].includes(i)), []);
         withServices({ visualizer: true });
-        assert.deepEqual(ids().filter(i => ['vu', 'lake', 'lake_blue', 'milkdrop'].includes(i)),
-                         ['vu', 'lake', 'lake_blue', 'milkdrop']);
+        assert.deepEqual(ids().filter(i => ['vu', 'lake', 'lake_blue', 'spectrum', 'milkdrop'].includes(i)),
+                         ['vu', 'lake', 'lake_blue', 'spectrum', 'milkdrop']);
     });
 });
 
@@ -118,8 +118,8 @@ describe('stepping', () => {
     it('walks only what is available', () => {
         withServices({ visualizer: true });      // no canvas, no video, no CD
         const seen = [];
-        for (let i = 0; i < 6; i++) { backdrop.step(1); seen.push(backdrop.chosen); }
-        assert.deepEqual(seen, ['artwork', 'vu', 'lake', 'lake_blue', 'milkdrop', 'auto']);
+        for (let i = 0; i < 7; i++) { backdrop.step(1); seen.push(backdrop.chosen); }
+        assert.deepEqual(seen, ['artwork', 'vu', 'lake', 'lake_blue', 'spectrum', 'milkdrop', 'auto']);
         assert.ok(!seen.includes('canvas'), 'stepped onto a backdrop that would draw nothing');
     });
 

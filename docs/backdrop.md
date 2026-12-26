@@ -5,7 +5,7 @@ decided this for you: the artwork, then a Spotify canvas or a music video if
 the track had one. This makes it a choice you can turn to.
 
 ```
-Auto · Artwork · Canvas · Music video · Tracks · VU · Lake · Lake blue · MilkDrop
+Auto · Artwork · Canvas · Music video · Tracks · VU · Lake · Lake blue · Spectrum · MilkDrop
 ```
 
 **Auto is first and is the default**, so a device nobody touches behaves
@@ -54,7 +54,7 @@ It is kept in `/etc/beosound5c/backdrop-state.json`, so it survives a reboot.
 
 ## The visualizer
 
-Four of the backdrops come from `beo-visualizer`, which measures what is
+Five of the backdrops come from `beo-visualizer`, which measures what is
 playing and streams the numbers to the UI, which draws them.
 
 ```
@@ -79,7 +79,22 @@ sudo systemctl enable --now beo-visualizer
 ```
 
 Needs `pw-record` (`pipewire-bin`) and NumPy (`python3-numpy`); the installer
-pulls both in. Without it the four modes simply are not in the list.
+pulls both in. Without it the five modes simply are not in the list.
+
+### Spectrum
+
+Some five hundred thin columns across the whole screen, bass in the middle
+and treble out to both sides, with a dot above each that is thrown up and
+drifts back down: the analyser of a nineties desktop player at full size.
+
+The service measures 24 bands, not five hundred. The outline follows those
+bands; the jagged edge on top is a random share of each band's level, redrawn
+with every measurement. That is how neighbouring bins of a real transform
+behave, and without it the picture is a smooth hill, but it is texture and
+not measurement: do not read a single column as a frequency.
+
+The two halves are scaled by how loud the left and right channels are, so a
+track panned to one side leans that way.
 
 ### Tuning
 
@@ -111,12 +126,12 @@ times a second, so three seconds of silence is taken to mean the feed is gone
 whatever the socket claims.
 
 **A dead feed looks dead.** The synthetic signal exists so the emulator can
-show all four modes with no audio to measure. On a device it is off: needles
+show all five modes with no audio to measure. On a device it is off: needles
 at rest, rather than inventing a light show for music that is not playing.
 
 ## In the emulator
 
 All of it works. The backdrop choice is held in the demo backend in place of
-the router, the four visualizer modes draw a synthesised signal, and Canvas,
+the router, the five visualizer modes draw a synthesised signal, and Canvas,
 Video and Tracks are absent because the demo has no canvas, no video and no
 CD — which is itself the behaviour worth seeing.

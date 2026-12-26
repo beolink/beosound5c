@@ -2,8 +2,9 @@
  * Visualizer backdrop for the PLAYING view.
  *
  * Draws what the device is playing into a full-screen layer behind the
- * now-playing text: VU meters, a spectrum over a lake in two colourways, or
- * a MilkDrop-style plasma. Measurements come from beo-visualizer over a
+ * now-playing text: VU meters, a spectrum over a lake in two colourways, a
+ * wall of thin spectrum columns in teal and violet, or a MilkDrop-style
+ * plasma. Measurements come from beo-visualizer over a
  * WebSocket; everything time-based is smoothed here, at display refresh,
  * rather than in the service, which would tie the look to its analysis
  * block rate and make it stutter.
@@ -29,11 +30,12 @@
     let running = false, rafId = null;
     let W = 0, H = 0, DPR = 1;
 
-    const MODES = ['vu', 'lake', 'lake_blue', 'milkdrop'];
+    const MODES = ['vu', 'lake', 'lake_blue', 'spectrum', 'milkdrop'];
     const LABELS = {
         vu: 'VU Meters',
         lake: 'Spectral Lake',
         lake_blue: 'Spectral Lake — Blue',
+        spectrum: 'Spectrum',
         milkdrop: 'Milkdrop',
     };
 
@@ -71,6 +73,7 @@
         rms: [-120, -120],
         silent: true,
         connected: false,
+        seq: 0,           // counts measurements, so a mode can tell a new one
     };
 
     // ── Connection ─────────────────────────────────────────────────────
@@ -127,6 +130,7 @@
                 audio.bands.set(d.bands);
                 audio.rms = d.rms;
                 audio.silent = d.silent;
+                audio.seq++;
             }
         };
         ws.onclose = () => { audio.connected = false; scheduleReconnect(); };
@@ -154,9 +158,9 @@
     setInterval(checkFeedAlive, 1000);
 
     // Demo fallback: with no service behind the feed, synthesise something
-    // plausible so the emulator can show all three modes. Only ever runs
+    // plausible so the emulator can show every mode. Only ever runs
     // when the socket is down.
-    let demoPhase = 0;
+    let demoPhase = 0, demoSeq = 0;
     function demoFrame(dt) {
         demoPhase += dt;
         const n = audio.bands.length;
@@ -169,6 +173,9 @@
         const level = -22 + 8 * (Math.sin(demoPhase * 1.7) * 0.5 + 0.5);
         audio.rms = [level, level - 1.2 * Math.sin(demoPhase * 2.3)];
         audio.silent = false;
+        // The service measures about 43 times a second; so does this.
+        const seq = Math.floor(demoPhase * 43);
+        if (seq !== demoSeq) { demoSeq = seq; audio.seq++; }
     }
 
 
@@ -198,6 +205,7 @@
         ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
         lakeSky = null; lakeWater = null;   // size-dependent
         feedback = null;
+        spec = null;
     }
     window.addEventListener('resize', resize);
 
@@ -472,7 +480,141 @@
         }
     }
 
-    // ══ MODE 3: Milkdrop-inspired ══════════════════════════════════════
+    // ══ MODE 3: Spectrum ═══════════════════════════════════════════════
+    // The analyser of a nineties desktop player, grown to fill the screen:
+    // hundreds of thin columns rising from the bottom edge, bass in the
+    // middle and treble out to both sides, teal at the foot and violet at
+    // the tip, each with a dot that is thrown up and drifts back down.
+    //
+    // The service measures 24 bands, and this draws some five hundred
+    // columns. The envelope between bands is interpolated; the jagged edge
+    // on top of it is not measured. Neighbouring bins of a real transform
+    // of music scatter around the envelope like noise, and that scatter is
+    // what gives this kind of display its grain, so each column is given a
+    // random share of its band's level, redrawn with every measurement. A
+    // smooth interpolation alone looks like a hill, not like an analyser.
+    const SPEC_COLUMN_PX = 2;       // column width; no gaps, as the original
+    const SPEC_ATTACK_S = 0.030;
+    const SPEC_FALL = 1.5;          // column fall, screen heights per second
+    const SPEC_DOT_HOLD_S = 0.50;
+    const SPEC_DOT_FALL = 0.11;     // slow and steady: the dots drift, the
+                                    // lake's markers drop
+    const SPEC_GRAIN = [0.45, 1.12];
+    const SPEC_COLOURS = {
+        sky: ['#06061c', '#16123f', '#2c2168', '#3d2f86'],
+        // Alternate columns take alternate ramps, which is what gives the
+        // original its woven look instead of a flat fill.
+        even: ['#35d9c4', '#3fb6dc', '#8f86f2', '#e9b8ff'],
+        odd:  ['#27a9b4', '#4f8fe0', '#a070ee', '#f3ccff'],
+        dot: 'rgba(238, 228, 255, 0.92)',
+    };
+    let spec = null;
+
+    function buildSpectrum() {
+        const half = Math.max(8, Math.floor(W / 2 / SPEC_COLUMN_PX));
+        const n = half * 2;
+        const top = H * 0.80;       // tallest a column can stand
+        const ramp = (stops) => {
+            const g = ctx.createLinearGradient(0, H, 0, H - top);
+            [0.00, 0.30, 0.58, 0.90].forEach((o, i) => g.addColorStop(o, stops[i]));
+            return g;
+        };
+        const sky = ctx.createLinearGradient(0, 0, 0, H);
+        [0.00, 0.45, 0.85, 1.00].forEach((o, i) => sky.addColorStop(o, SPEC_COLOURS.sky[i]));
+        spec = {
+            half, n, top, sky,
+            even: ramp(SPEC_COLOURS.even), odd: ramp(SPEC_COLOURS.odd),
+            level: new Float32Array(n),     // what is drawn
+            grain: new Float32Array(n).fill(1),
+            dot: new Float32Array(n),
+            dotAge: new Float32Array(n),
+            seq: -1,
+        };
+    }
+
+    // The 24 bands read at a fractional position, through a curve rather
+    // than straight lines so the envelope has no corners at the bands.
+    function bandAt(pos) {
+        const b = audio.bands, last = b.length - 1;
+        const i = Math.min(last, Math.floor(pos)), t = pos - i;
+        const p0 = b[Math.max(0, i - 1)], p1 = b[i];
+        const p2 = b[Math.min(last, i + 1)], p3 = b[Math.min(last, i + 2)];
+        const v = p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3
+                  + t * (3 * (p1 - p2) + p3 - p0)));
+        return v < 0 ? 0 : v > 1 ? 1 : v;
+    }
+
+    // How much louder one channel is than the other, as a gain on its half
+    // of the screen. The bands are measured on the sum, so this is the only
+    // stereo there is to show; kept small, since a hard-panned track should
+    // lean, not go dark on one side.
+    function sideGain(side) {
+        if (audio.silent) return 1;
+        const diff = audio.rms[side] - (audio.rms[0] + audio.rms[1]) / 2;
+        return Math.max(0.75, Math.min(1.25, Math.pow(10, diff / 20)));
+    }
+
+    function drawSpectrum(dt) {
+        if (!spec) buildSpectrum();
+        const s = spec, bandSpan = audio.bands.length - 1;
+
+        if (s.seq !== audio.seq) {
+            s.seq = audio.seq;
+            const [lo, hi] = SPEC_GRAIN;
+            for (let i = 0; i < s.n; i++) s.grain[i] = lo + Math.random() * (hi - lo);
+        }
+
+        const gain = [sideGain(0), sideGain(1)];
+        const attack = Math.min(1, dt / SPEC_ATTACK_S);
+        for (let i = 0; i < s.n; i++) {
+            // Column 0 is the left edge; the two middle columns are the
+            // lowest band.
+            const right = i >= s.half;
+            const fromCentre = right ? i - s.half : s.half - 1 - i;
+            const target = audio.silent ? 0
+                : Math.min(1, bandAt(fromCentre / (s.half - 1) * bandSpan)
+                              * s.grain[i] * gain[right ? 1 : 0]);
+            const now = s.level[i];
+            s.level[i] = target > now
+                ? now + (target - now) * attack
+                : Math.max(target, now - SPEC_FALL * dt);
+
+            if (s.level[i] >= s.dot[i]) {
+                s.dot[i] = s.level[i]; s.dotAge[i] = 0;
+            } else {
+                s.dotAge[i] += dt;
+                if (s.dotAge[i] > SPEC_DOT_HOLD_S) {
+                    s.dot[i] = Math.max(s.level[i], s.dot[i] - SPEC_DOT_FALL * dt);
+                }
+            }
+        }
+
+        ctx.fillStyle = s.sky;
+        ctx.fillRect(0, 0, W, H);
+
+        // Centred, so a width that is not a whole number of columns leaves
+        // the same sliver on both sides.
+        const x0 = (W - s.n * SPEC_COLUMN_PX) / 2;
+        for (let parity = 0; parity < 2; parity++) {
+            ctx.beginPath();
+            for (let i = parity; i < s.n; i += 2) {
+                const h = s.level[i] * s.top;
+                if (h >= 0.5) ctx.rect(x0 + i * SPEC_COLUMN_PX, H - h, SPEC_COLUMN_PX, h);
+            }
+            ctx.fillStyle = parity ? s.odd : s.even;
+            ctx.fill();
+        }
+
+        ctx.beginPath();
+        for (let i = 0; i < s.n; i++) {
+            const y = s.dot[i] * s.top;
+            if (y > 3) ctx.rect(x0 + i * SPEC_COLUMN_PX, H - y - 5, SPEC_COLUMN_PX, 2);
+        }
+        ctx.fillStyle = SPEC_COLOURS.dot;
+        ctx.fill();
+    }
+
+    // ══ MODE 4: Milkdrop-inspired ══════════════════════════════════════
     // Feedback warp: each frame the previous one is drawn back slightly
     // zoomed and rotated, then new geometry is added on top. That
     // recursion is what gives MilkDrop its tunnels and flowers.
@@ -588,6 +730,7 @@
 
         if (mode === 'vu') drawVU(dt);
         else if (mode === 'lake' || mode === 'lake_blue') drawLake(dt, mode);
+        else if (mode === 'spectrum') drawSpectrum(dt);
         else drawMilkdrop(dt);
         rafId = requestAnimationFrame(frame);
     }
@@ -611,7 +754,7 @@
         window.TextMirror?.render(textLayer);
         if (which) mode = which;
         // Stale caches: these are sized to the previous canvas.
-        lakeSky = null; lakeWater = null; feedback = null;
+        lakeSky = null; lakeWater = null; feedback = null; spec = null;
         connect();
         if (!running) {
             running = true;
