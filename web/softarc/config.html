@@ -380,6 +380,10 @@ const CFG_SOURCE_DEFS = [
     { key: 'NEWS', label: 'News', fields: [
         { fid: 'guardian_api_key', label: 'Guardian API key', path: ['news','guardian_api_key'], placeholder: 'From theguardian.com/developer' },
     ]},
+    { key: 'FILMS', label: 'Films', fields: [
+        { fid: 'provider', label: 'Streaming service', path: ['films','provider'], placeholder: 'netflix', hint: 'Needs a free TMDB API key as <code>TMDB_API_KEY</code> in <code>/etc/beosound5c/secrets.env</code>.' },
+        { fid: 'region', label: 'Country', path: ['films','region'], placeholder: 'SE' },
+    ]},
     { key: 'SCENES', label: 'Scenes', hint: 'Edit scene names, icons and HA scripts in <code>/etc/beosound5c/config.json</code> → <code>"scenes"</code> array.' },
     { key: 'SECURITY', label: 'Security Camera', isUrl: true, fields: [
         { fid: 'url', label: 'Camera URL', path: ['_security_url'], placeholder: 'http://homeassistant.local:8123/cameras' },
@@ -422,7 +426,7 @@ const BALANCE_EXCLUDED_TYPES = ['sonos', 'bluesound', 'heos', 'wiim', 'mozart', 
 const CFG_SOURCE_VIEWS = {
     'PLAYING':'playing','SPEAKERS':'join','JOIN':'join','SPOTIFY':'spotify','TIDAL':'tidal',
     'APPLE MUSIC':'apple_music','PLEX':'plex','JELLYFIN':'jellyfin','RADIO':'radio','CD':'cd',
-    'USB':'usb','NEWS':'news','SCENES':'scenes','SYSTEM':'system','SHOWING':'showing',
+    'USB':'usb','NEWS':'news','FILMS':'films','SCENES':'scenes','SYSTEM':'system','SHOWING':'showing',
 };
 
 let _cfg = null;
